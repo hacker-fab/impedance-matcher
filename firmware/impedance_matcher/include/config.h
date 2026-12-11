@@ -37,11 +37,13 @@
 // Motion
 #define MOTOR_MIN_DEG      0
 #define MOTOR_MAX_DEG      180
-#define MOTOR_STEP_SIZE    10
+#define MOTOR_STEP_SIZE    5           // angle step size while editing motor in Manual mode
 #define HOMING_BACKOFF_RAD (-PI)       // drive to hard stop
 #define HOMING_CENTER_RAD  (PI / 2.0f) // re-center after homing
 
 // Matching
+#define AUTO_MIN_FORWARD_V 0.05f       // Minimum forward detector voltage the Teensy must read before Auto can move the motors
+                                       // Set to 50mV - RF-off readings were 0.2-0.4mV, RF-on was 110mV
 #define VSWR_MATCH_ENTER 1.2f          // declare match below this; keep in sync with telemetry.py VSWR_MATCH
 #define VSWR_MATCH_EXIT  1.4f          // drop match above this; keep in sync with telemetry.py VSWR_UNMATCH
 

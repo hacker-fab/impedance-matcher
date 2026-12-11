@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <TMCStepper.h>
+#include <math.h>
 #include "../impedance_matcher/include/config.h"
 
 #define R_SENSE       0.11f
@@ -13,7 +14,8 @@
 
 // Mechanical: rad -> full steps x microsteps (MAX_ROT is half a turn of travel)
 #define STEPS_PER_RAD       63.66197f
-#define MICROSTEPS_PER_STEP 64 // MS1=low, MS2=high; retain hardware selection
+constexpr int MOTOR1_MICROSTEPS = 16;
+constexpr int MOTOR2_MICROSTEPS = 64;
 #define MAX_ROT             3.14159f
 #define GRAD_SCALE          0.025f
 #define MAX_STEPSIZE        (PI / 36.0f)
@@ -80,14 +82,6 @@ inline int ceilToInt(float value) {
   return (value > truncated) ? truncated + 1 : truncated;
 }
 
-inline float stepsToRad(int steps) {
-  return steps / (STEPS_PER_RAD * MICROSTEPS_PER_STEP);
-}
-
-inline int radToSteps(float rads) {
-  return ceilToInt(rads * (STEPS_PER_RAD * MICROSTEPS_PER_STEP));
-}
-
 inline void takeStep(int stepPin) {
   digitalWrite(stepPin, HIGH);
   delayMicroseconds(STEP_DELAY / 2);
@@ -100,8 +94,10 @@ inline float turnByRad(int stepPin, int dirPin,
   if (rads == 0.0f) return 0.0f;
 
   bool  isNeg         = (rads < 0.0f);
-  int   totalSteps    = radToSteps(isNeg ? -rads : rads);
-  float stepIncrement = stepsToRad(1);
+  const float stepsPerRad = STEPS_PER_RAD *
+    (stepPin == STEP_PIN_1 ? MOTOR1_MICROSTEPS : MOTOR2_MICROSTEPS);
+  int   totalSteps    = ceilToInt((isNeg ? -rads : rads) * stepsPerRad);
+  float stepIncrement = 1.0f / stepsPerRad;
   float posChange     = isNeg ? -stepIncrement : stepIncrement;
   int   stepsTaken    = 0;
 
@@ -168,9 +164,15 @@ inline float clampMagnitude(float value, float minMag, float maxMag) {
   return value;
 }
 
+// Gate motion on a measurable forward signal and a valid detector ratio.
+inline bool autoTuningSignalValid() {
+  return lastFwdV >= AUTO_MIN_FORWARD_V && lastFwdV > lastRevV;
+}
+
 inline void calcGradAndStep(int stepPin, int dirPin,
                             float &gradient, float &motorRad) {
   float initialCost   = measureLoss(FWD_PIN, REV_PIN);
+  if (!autoTuningSignalValid()) return;
   float commandedStep = clampMagnitude(gradient * GRAD_SCALE, MIN_STEPSIZE, MAX_STEPSIZE);
 
   if (motorRad >= MAX_ROT - MIN_STEPSIZE) commandedStep = -MIN_STEPSIZE;
@@ -187,7 +189,7 @@ inline float radToDeg(float rad) {
 }
 
 inline long clampDeg(float rad) {
-  return constrain((long)radToDeg(rad), (long)MOTOR_MIN_DEG, (long)MOTOR_MAX_DEG);
+  return constrain(lroundf(radToDeg(rad)), (long)MOTOR_MIN_DEG, (long)MOTOR_MAX_DEG);
 }
 
 // Back off to the hard stop, zero the reference, then re-center
