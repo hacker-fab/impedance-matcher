@@ -23,6 +23,7 @@ extern int digitalValues[64];
 extern int stepPulsesByPin[64];
 inline void pinMode(int pin, int mode) { pinModes[pin] = mode; }
 struct FakeSerial {
+  explicit operator bool() const { return true; }
   int starts = 0;
   unsigned long baud = 0;
   void begin(unsigned long b, int = 0) { ++starts; baud = b; }
@@ -139,10 +140,10 @@ int main() {
   measureLoss(FWD_PIN, REV_PIN);
   assert(lastVSWR == 99.0f && !atMatch);
 
-  // A 400-full-step motor at the PCB's 1/64 setting needs 6400 pulses/90 deg.
+  // A quarter-turn takes 1600 pulses on M1 (1/16) and 6400 on M2 (1/64).
   stepPulses = stepPulsesByPin[STEP_PIN_1] = stepPulsesByPin[STEP_PIN_2] = 0;
   turnByRad(STEP_PIN_1, DIR_PIN_1, PI / 2, motor1Rad);
-  assert(stepPulses >= 6400 && stepPulses <= 6401);
+  assert(stepPulses >= 1600 && stepPulses <= 1601);
   assert(std::fabs(motor1Rad - PI / 2) < 0.002f);
   assert(digitalValues[DIR_PIN_1] == LOW);
   turnByRad(STEP_PIN_1, DIR_PIN_1, -PI / 2, motor1Rad);
@@ -161,7 +162,7 @@ int main() {
   setMotor1Step(90);
   assert(std::fabs(motor1Rad - PI / 2) < 0.002f);
   assert(std::fabs(motor2Rad) < 0.002f);
-  assert(stepPulsesByPin[STEP_PIN_1] >= 6400 && stepPulsesByPin[STEP_PIN_2] == 0);
+  assert(stepPulsesByPin[STEP_PIN_1] >= 1600 && stepPulsesByPin[STEP_PIN_2] == 0);
   setMotor2Step(90);
   assert(std::fabs(motor2Rad - PI / 2) < 0.002f);
   assert(stepPulsesByPin[STEP_PIN_2] >= 6400);
@@ -180,6 +181,12 @@ int main() {
   atMatch = false;
   motor1Rad = motor2Rad = 0.0f;
   lossGrad1 = lossGrad2 = 0.1f;
+  adcValues[24] = 0;
+  adcValues[25] = 0;
+  matching_tick();
+  assert(stepPulsesByPin[STEP_PIN_1] == heldMotor1 && stepPulsesByPin[STEP_PIN_2] == heldMotor2);
+  adcValues[24] = 3000;
+  adcValues[25] = 1000;
   matching_tick();
   assert(stepPulsesByPin[STEP_PIN_1] > heldMotor1 && stepPulsesByPin[STEP_PIN_2] > heldMotor2);
 
